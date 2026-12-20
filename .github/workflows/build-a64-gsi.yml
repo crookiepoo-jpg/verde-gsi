@@ -1,0 +1,58 @@
+name: Build verde a64 GSI
+# Manual only. Public repo required: free minutes + large runner disk.
+on:
+  workflow_dispatch:
+    inputs:
+      lineage_branch:
+        description: LineageOS branch
+        default: lineage-23.2
+        required: true
+      patch_commit:
+        description: MisterZtr/LineageOS_gsi pinned commit
+        default: 7bf212f449d1aa253ebc97b1ab3c4924be88effa
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: verde-a64-gsi
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      TARGET: lineage_a64_bvN4-bp4a-userdebug
+      STOCK_PATCH: "2026-09-05"
+      USE_CCACHE: "1"
+      CCACHE_COMPRESS: "1"
+      CCACHE_MAXSIZE: 8G
+      CCACHE_DIR: /home/runner/ccache
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk + swap (Soong peaks high, source is huge)
+        run: bash scripts/free-disk.sh
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/ccache
+          key: verde-a64-ccache-${{ inputs.lineage_branch }}-${{ github.run_id }}
+          restore-keys: |
+            verde-a64-ccache-${{ inputs.lineage_branch }}-
+      - name: Build a64 GSI (sync, patch, target, compile, verify)
+        id: build
+        run: bash scripts/build.sh "${{ inputs.lineage_branch }}" "${{ inputs.patch_commit }}"
+      - name: Upload GSI artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verde-a64-gsi
+          path: artifact/
+          retention-days: 7
+          compression-level: 0
+      - name: Upload failure log tail (token-cheap debug)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verde-a64-gsi-failure-log
+          path: failure/
+          retention-days: 7
