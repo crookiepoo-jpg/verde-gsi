@@ -1,5 +1,8 @@
 name: Build verde a64 GSI
 # Manual only. Public repo required: free minutes + large runner disk.
+# v1.0.1: split phases, per-phase logs uploaded if: always(), capped
+# parallelism/memory. v1.0.0 died inside one monolithic step and the
+# failure-only log upload never ran (runner killed, steps left pending).
 on:
   workflow_dispatch:
     inputs:
@@ -21,16 +24,24 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
+      BRANCH: ${{ inputs.lineage_branch }}
+      PATCH_COMMIT: ${{ inputs.patch_commit }}
       TARGET: lineage_a64_bvN4-bp4a-userdebug
       STOCK_PATCH: "2026-09-05"
       USE_CCACHE: "1"
       CCACHE_COMPRESS: "1"
-      CCACHE_MAXSIZE: 8G
+      CCACHE_MAXSIZE: 4G
       CCACHE_DIR: /home/runner/ccache
+      JOBS: "2"
+      SYNC_JOBS: "2"
+      GOMEMLIMIT: 6GiB
     steps:
       - uses: actions/checkout@v4
-      - name: Free disk + swap (Soong peaks high, source is huge)
-        run: bash scripts/free-disk.sh
+      - name: Free disk + swap
+        timeout-minutes: 15
+        run: |
+          mkdir -p logs artifact failure
+          bash scripts/free-disk.sh 2>&1 | tee logs/free-disk.log
       - name: Restore ccache
         uses: actions/cache@v4
         with:
@@ -38,9 +49,34 @@ jobs:
           key: verde-a64-ccache-${{ inputs.lineage_branch }}-${{ github.run_id }}
           restore-keys: |
             verde-a64-ccache-${{ inputs.lineage_branch }}-
-      - name: Build a64 GSI (sync, patch, target, compile, verify)
-        id: build
-        run: bash scripts/build.sh "${{ inputs.lineage_branch }}" "${{ inputs.patch_commit }}"
+      - name: "Phase deps"
+        timeout-minutes: 20
+        run: bash scripts/deps.sh 2>&1 | tee logs/deps.log
+      - name: "Phase sync (capped -j2, retry -j1)"
+        timeout-minutes: 120
+        run: bash scripts/sync.sh 2>&1 | tee logs/sync.log
+      - name: Upload logs after sync
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verde-a64-gsi-logs-sync
+          path: |
+            logs/
+            failure/
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: "Phase patch + a64 target"
+        timeout-minutes: 30
+        run: bash scripts/patch.sh 2>&1 | tee logs/patch.log
+      - name: "Phase compile systemimage (-j2, capped memory)"
+        timeout-minutes: 170
+        run: bash scripts/compile.sh 2>&1 | tee logs/compile.log
+      - name: "Phase verify + package"
+        timeout-minutes: 20
+        run: |
+          bash scripts/verify-image.sh "$PWD/rom" "$PWD/artifact" \
+            "${BPF_FALLBACK:-unknown}" "$PATCH_COMMIT" "$BRANCH" \
+            2>&1 | tee logs/verify.log
       - name: Upload GSI artifact
         if: success()
         uses: actions/upload-artifact@v4
@@ -49,10 +85,31 @@ jobs:
           path: artifact/
           retention-days: 7
           compression-level: 0
-      - name: Upload failure log tail (token-cheap debug)
-        if: failure()
+      - name: Diagnostics (always)
+        if: always()
+        run: |
+          {
+            echo "## diagnostics $(date -u +%H:%M:%SZ)"
+            echo '```'
+            df -h / || true
+            free -h || true
+            sudo dmesg 2>/dev/null | tail -n 30 || echo "dmesg unavailable"
+            for f in logs/*.log; do
+              [ -f "$f" ] || continue
+              echo "--- tail $f ---"
+              tail -n 40 "$f"
+            done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY" || true
+          df -h / || true
+          free -h || true
+      - name: Upload logs (always)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: verde-a64-gsi-failure-log
-          path: failure/
+          name: verde-a64-gsi-logs
+          path: |
+            logs/
+            failure/
           retention-days: 7
+          if-no-files-found: ignore

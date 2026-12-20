@@ -8,7 +8,8 @@ GSI for verde (HPPH88L, MT6739, kernel 4.19, A/B, Treble, VNDK 31).
   No push/schedule triggers, by design (token-cheap, manual-only).
 - Output artifact `verde-a64-gsi`: ext4 vanilla no-SU system image
   (.xz), SHA256SUMS.txt, build-info.json. Unsigned.
-- Failure artifact `verde-a64-gsi-failure-log`: 200-line log tail.
+- Log artifacts `verde-a64-gsi-logs` (+ `-logs-sync`): per-phase
+  logs, uploaded always (v1.0.1 split phases, capped -j2).
 - First run may hit the 6-hour/disk limit; rerun reuses ccache.
 - Artifact only. No unlock/flash in this repo. DSU guest test only,
   through verde-lineage gates; locked bootloader may refuse an

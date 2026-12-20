@@ -27,7 +27,7 @@ if [ -z "$PATCH" ] || [ "$PATCH" \< "$STOCK_PATCH" ]; then
   exit 1
 fi
 NAME="lineage-23.2-verde-a64_bvN4-ext4.img.xz"
-xz -T0 -6 -c "$IMG" > "$OUT/$NAME"
+xz -T2 -6 -c "$IMG" > "$OUT/$NAME"
 SHA="$(sha256sum "$OUT/$NAME" | cut -d' ' -f1)"
 printf '%s  %s\n' "$SHA" "$NAME" > "$OUT/SHA256SUMS.txt"
 cat > "$OUT/build-info.json" <<EOF
