@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT=$(pwd); ROM="$ROOT/rom"; LOGS="$ROOT/logs"; mkdir -p "$LOGS" "$ROOT/failure"
 # shellcheck disable=SC1091
-source "$ROOT/verde-gsi/config.env"
+set -a; source "$ROOT/verde-gsi/config.env"; set +a
 PATCH_SRC="$ROOT/LineageOS_gsi-patches"
 free_gb(){ df -BG --output=avail / | tail -1 | tr -dc '0-9'; }
 disk_guard(){ local phase=$1 min=${2:-$DISK_STOP_GB} f; f=$(free_gb); echo "disk-guard phase=$phase free_gb=$f min_gb=$min";
