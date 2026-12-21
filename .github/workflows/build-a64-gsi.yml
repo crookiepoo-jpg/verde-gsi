@@ -9,7 +9,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 360
+    timeout-minutes: 355
     defaults:
       run:
         shell: bash
@@ -35,7 +35,7 @@ jobs:
           set -euo pipefail
           bash verde-gsi/scripts/deps.sh 2>&1 | tee "$LOGS/deps.log"
       - name: Phase sync (minimal+chunked, disk-guarded)
-        timeout-minutes: 150
+        timeout-minutes: 170
         run: |
           set -euo pipefail
           bash verde-gsi/scripts/sync.sh 2>&1 | tee "$LOGS/sync.log"
@@ -60,7 +60,7 @@ jobs:
           key: verde-a64-ccache-${{ github.run_id }}
           restore-keys: verde-a64-ccache-
       - name: Phase compile systemimage (-j2, capped memory)
-        timeout-minutes: 180
+        timeout-minutes: 200
         run: |
           set -euo pipefail
           bash verde-gsi/scripts/compile.sh 2>&1 | tee "$LOGS/compile.log"
