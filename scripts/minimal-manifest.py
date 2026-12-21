@@ -17,6 +17,22 @@ names; a project that is not in the manifest is never removed.
 Fix part 2 is sync-chunked.py: sync in batches and prune each
 batch's .repo git objects (except patch-target projects), so peak
 disk is worktree + one batch, not worktree + all objects.
+
+v1.0.5: v1.0.4 died in 3m56s before syncing anything:
+  remove-project element specifies non-existent project:
+  <remove-project name="LineageOS/android_device_qcom_sepolicy"/>
+Several manifest paths share ONE project name (device/qcom/sepolicy
+and device/qcom/sepolicy-legacy-um are both
+LineageOS/android_device_qcom_sepolicy; same for the sepolicy_vndr
+family). Emitting one <remove-project> per path removes the name
+once, then the duplicate names a project that no longer exists and
+repo aborts. Fix: dedupe remove-project by NAME (one element per
+name, listing every path it covers) and mark each optional="true"
+so a name already removed upstream can never abort the sync. A
+name whose paths are mixed kept+removed is NOT removed at all
+(remove-project acts on the name, so it would kill the kept path
+too); it is reported as SKIP-MIXED and sync-chunked simply never
+syncs the denied path.
 """
 import sys
 import xml.etree.ElementTree as ET
@@ -169,6 +185,22 @@ def main(argv):
         return 1
     removed = sorted(p for p in projects if is_removed(p))
     kept = sorted(p for p in projects if not is_removed(p))
+    # v1.0.5: <remove-project> acts on the project NAME, and several
+    # paths can share one name. Emit at most one element per name;
+    # a duplicate aborts repo ("non-existent project"). A name with
+    # both kept and removed paths must not be removed at all.
+    paths_by_name = {}
+    for path, name in projects.items():
+        paths_by_name.setdefault(name, []).append(path)
+    remove_names = {}   # name -> sorted removed paths it covers
+    skip_mixed = {}     # name -> (kept paths, removed paths)
+    for name, paths in paths_by_name.items():
+        gone = sorted(p for p in paths if is_removed(p))
+        stay = sorted(p for p in paths if not is_removed(p))
+        if gone and stay:
+            skip_mixed[name] = (stay, gone)
+        elif gone:
+            remove_names[name] = gone
     # Safety: the GSI core must survive, or the deny rules are wrong.
     for must in ("device/phh/treble", "vendor/lineage",
                  "vendor/hardware_overlay", "frameworks/base",
@@ -180,23 +212,33 @@ def main(argv):
     out = tree / ".repo" / "local_manifests" / "zz-verde-minimal.xml"
     out.parent.mkdir(parents=True, exist_ok=True)
     lines = ['<?xml version="1.0" encoding="UTF-8"?>',
-             "<!-- verde-gsi-build v1.0.4 minimal sync: projects a",
+             "<!-- verde-gsi-build v1.0.5 minimal sync: projects a",
              "     Treble GSI systemimage never builds. Generated",
-             "     from the resolved manifest; do not hand-edit. -->",
+             "     from the resolved manifest; do not hand-edit.",
+             "     One remove-project per NAME (paths can share a",
+             "     name; duplicates abort repo), optional=true so",
+             "     an already-removed name never aborts sync. -->",
              "<manifest>"]
-    for path in removed:
-        lines.append(f'  <remove-project name="{projects[path]}"/>'
-                     f"  <!-- {path} -->")
+    for name in sorted(remove_names):
+        paths = ", ".join(remove_names[name])
+        lines.append(f'  <remove-project name="{name}" '
+                     f'optional="true"/>  <!-- {paths} -->')
     lines.append("</manifest>")
     out.write_text("\n".join(lines) + "\n")
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(
         f"minimal-manifest total={len(projects)} kept={len(kept)} "
-        f"removed={len(removed)}\n"
+        f"removed={len(removed)} remove_names={len(remove_names)} "
+        f"skip_mixed={len(skip_mixed)}\n"
         + "".join(f"REMOVE {p} ({projects[p]})\n" for p in removed)
+        + "".join(
+            f"SKIP-MIXED {name} kept={','.join(stay)} "
+            f"denied={','.join(gone)} (name shared; not removed)\n"
+            for name, (stay, gone) in sorted(skip_mixed.items()))
         + "".join(f"KEEP {p}\n" for p in kept))
     print(f"minimal-manifest total={len(projects)} kept={len(kept)} "
-          f"removed={len(removed)} -> {out}")
+          f"removed={len(removed)} remove_names={len(remove_names)} "
+          f"skip_mixed={len(skip_mixed)} -> {out}")
     return 0
 
 

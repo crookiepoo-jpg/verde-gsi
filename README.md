@@ -5,6 +5,9 @@ for verde (HPPH88L). Manual workflow_dispatch only. Artifact only;
 no device contact. Managed by verde-gsi-build: update this repo with
 `verde-gsi-build update <repo-dir>`, commit, push, rerun workflow.
 
+v1.0.5: remove-project deduped by project name + optional=true
+(shared names like LineageOS/android_device_qcom_sepolicy aborted
+repo sync); mixed kept/denied names kept, reported SKIP-MIXED.
 v1.0.4: minimal manifest (kernel/device/vendor/cts/huge prebuilts
 removed, generated from resolved manifest) + chunked sync pruning
 .repo objects per batch + earlier disk guard (117G sync filled disk).
