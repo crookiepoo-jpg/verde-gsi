@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
-# Chunked minimal sync v1.2.0: huge units FIRST (fail fast on disk),
+# Chunked minimal sync v1.2.2: huge units FIRST (fail fast on disk),
 # small batches, huge projects solo,
 # object-store prune after every unit, free-disk before/after each unit.
 import os, pathlib, shutil, subprocess, sys
 rom=pathlib.Path(sys.argv[1]); kept=[tuple((l.split("\t")+[""])[:2]) for l in pathlib.Path(sys.argv[2]).read_text().splitlines() if l.strip()]
 batch=int(os.environ.get("SYNC_BATCH","8")); jobs=os.environ.get("SYNC_JOBS","3")
+# Defensive: repo init disables darwin/mips/notdefault groups; explicit sync
+# of e.g. prebuilts/clang/host/darwin-x86 fails "project group must be
+# enabled" (run16). Drop disabled-host paths even from a stale kept file.
+def disabled_host(path):
+    return any(seg.startswith(("darwin","windows")) for seg in path.split("/"))
+skipped=[p for p in kept if disabled_host(p[0])]
+kept=[p for p in kept if not disabled_host(p[0])]
+for p in skipped: print(f"skip-disabled-host {p[0]}",flush=True)
 keep_git={"LineageOS_gsi","device/phh/treble","vendor/lineage","frameworks/base","build/make","system/core"}
 HUGE=("prebuilts/clang","prebuilts/rust","prebuilts/jdk","external/icu","external/skia","external/llvm","frameworks/base","system/core","packages/apps/Settings","vendor/lineage","art","libcore","external/conscrypt")
 def free_gb():
