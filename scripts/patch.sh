@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Phase 3: TrebleDroid patches (pinned), BPF fallback check, a64 target,
-# treble_app. Writes BPF_FALLBACK to $GITHUB_ENV for the verify phase.
+# treble_app, then PRUNE git metadata before compile (v1.0.2 disk fix:
+# .repo object stores are tens of GB the compile never needs).
 source "$(dirname "$0")/common.sh"
 phase_banner "patch $PATCH_COMMIT"
+disk_guard 10 patch-start
 cd "$TREE"
 if [ ! -d LineageOS_gsi ]; then
-  git clone -q https://github.com/MisterZtr/LineageOS_gsi.git LineageOS_gsi
+  git clone -q --depth=1 https://github.com/MisterZtr/LineageOS_gsi.git LineageOS_gsi
 fi
 git -C LineageOS_gsi fetch -q --depth=1 origin "$PATCH_COMMIT" || true
 git -C LineageOS_gsi checkout -q "$PATCH_COMMIT"
@@ -36,5 +38,13 @@ if [ -d treble_app ] && [ -f treble_app/build.sh ]; then
     cp treble_app/TrebleApp.apk vendor/hardware_overlay/TrebleApp/app.apk || true
   fi
 fi
-echo "patch OK"
+
+echo "== prune git metadata before compile =="
+du -sh .repo 2>/dev/null || true
+rm -rf .repo LineageOS_gsi/.git
+# Dangling per-project .git files are harmless to the build; drop them.
+find . -maxdepth 4 -name .git -type f -delete 2>/dev/null || true
+prune_runner_caches
 df -h /
+echo "patch OK"
+disk_guard 20 patch-end

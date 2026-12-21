@@ -9,13 +9,14 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommen
   x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev libxml2-utils \
   xsltproc unzip fontconfig ccache lz4 xz-utils e2fsprogs python3 rsync \
   openjdk-17-jdk-headless > /dev/null
+# Prune apt immediately: every GB counts for sync (v1.0.2).
+prune_runner_caches
 mkdir -p "$HOME/bin"
 curl -s https://storage.googleapis.com/git-repo-downloads/repo > "$HOME/bin/repo"
 chmod +x "$HOME/bin/repo"
 git config --global user.name "verde-gsi-build"
 git config --global user.email "verde-gsi-build@localhost"
 git config --global color.ui false
-# Lower git memory/CPU peaks during the huge fetch.
 git config --global core.compression 0
 git config --global http.postBuffer 524288000
 echo "deps OK"

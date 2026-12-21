@@ -1,28 +1,31 @@
 #!/usr/bin/env bash
-# Add lineage_a64_bvN4 product target next to MisterZtr's arm64 one.
-# a64 = ARM32 userspace + 64-bit binder (verde). bvN4 = A/B vanilla
-# no-SU ext4. Idempotent; fails loud if the arm64 template is absent.
+# Generate lineage_a64_bvN4 product from the arm64 one (MisterZtr tree
+# ships arm64 targets only; device_phh_treble supports a64).
 set -euo pipefail
-TREE="${1:?usage: add-a64-target.sh <source-tree>}"
+TREE="${1:?usage: add-a64-target.sh <tree>}"
 DEV="$TREE/device/phh/treble"
-SRC=""
-for cand in "$DEV/lineage_arm64_bvN4.mk" "$DEV/treble_arm64_bvN.mk"; do
-  [ -f "$cand" ] && SRC="$cand" && break
-done
-if [ -z "$SRC" ]; then
-  echo "ERROR no arm64 bvN template in $DEV" >&2
-  ls "$DEV" >&2 || true
+SRC="$DEV/lineage_arm64_bvN4.mk"
+DST="$DEV/lineage_a64_bvN4.mk"
+if [ ! -f "$SRC" ]; then
+  echo "ERROR $SRC missing; cannot generate a64 target" >&2
+  ls "$DEV" 2>/dev/null | head -50 || true
   exit 1
 fi
-DST="$DEV/lineage_a64_bvN4.mk"
-sed -e 's/arm64/a64/g' -e 's/tdgsi_a64_ab/tdgsi_a64_ab/g' "$SRC" > "$DST"
-# Ensure ext4 (kernel 4.19: no EROFS) and vanilla identity.
-grep -q 'PRODUCT_NAME := lineage_a64_bvN4' "$DST" || \
-  sed -i 's/^PRODUCT_NAME :=.*/PRODUCT_NAME := lineage_a64_bvN4/' "$DST"
-grep -q 'PRODUCT_DEVICE := tdgsi_a64_ab' "$DST" || \
-  sed -i 's/^PRODUCT_DEVICE :=.*/PRODUCT_DEVICE := tdgsi_a64_ab/' "$DST"
-if [ -f "$DEV/AndroidProducts.mk" ] && ! grep -q 'lineage_a64_bvN4.mk' "$DEV/AndroidProducts.mk"; then
-  printf '\nPRODUCT_MAKEFILES += $(LOCAL_DIR)/lineage_a64_bvN4.mk\n' >> "$DEV/AndroidProducts.mk"
+if [ ! -f "$DST" ]; then
+  sed -e 's/lineage_arm64_bvN4/lineage_a64_bvN4/g' \
+      -e 's/tdgsi_arm64_ab/tdgsi_a64_ab/g' \
+      -e 's/TARGET_GAPPS_ARCH := arm64/TARGET_GAPPS_ARCH := arm/' \
+      "$SRC" > "$DST"
+  echo "generated $DST"
 fi
-echo "OK a64 target $DST (from $SRC)"
-cat "$DST"
+grep -q 'lineage_a64_bvN4' "$DST"
+# ext4 for kernel 4.19 (EROFS not safe), vanilla no-SU bvN.
+if ! grep -q 'BOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE' "$DST"; then
+  printf '\nBOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE := ext4\n' >> "$DST"
+fi
+AP="$DEV/AndroidProducts.mk"
+if [ -f "$AP" ] && ! grep -q 'lineage_a64_bvN4.mk' "$AP"; then
+  printf 'PRODUCT_MAKEFILES += $(LOCAL_DIR)/lineage_a64_bvN4.mk\n' >> "$AP"
+  echo "registered lineage_a64_bvN4.mk in AndroidProducts.mk"
+fi
+echo "a64 target OK"

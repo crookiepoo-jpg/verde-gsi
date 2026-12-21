@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Phase 4: compile systemimage only, capped jobs/memory.
-# -j2 capped, capped JVM heap and Go memory for Soong analysis.
+# Phase 4: compile systemimage only, capped jobs/memory, disk-guarded.
 source "$(dirname "$0")/common.sh"
 phase_banner "compile $TARGET"
+disk_guard 20 compile-start
 heartbeat
 cd "$TREE"
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 export _JAVA_OPTIONS="-Xmx4096m"
 export GOMEMLIMIT="${GOMEMLIMIT:-6GiB}"
-export USE_CCACHE=1 CCACHE_COMPRESS=1 CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-4G}"
+export USE_CCACHE=1 CCACHE_COMPRESS=1 CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-2G}"
 export CCACHE_DIR="${CCACHE_DIR:-$HOME/ccache}"
 mkdir -p "$CCACHE_DIR"
 ccache -M "$CCACHE_MAXSIZE" -F 0 || true

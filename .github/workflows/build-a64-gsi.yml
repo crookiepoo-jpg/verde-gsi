@@ -1,8 +1,8 @@
 name: Build verde a64 GSI
 # Manual only. Public repo required: free minutes + large runner disk.
-# v1.0.1: split phases, per-phase logs uploaded if: always(), capped
-# parallelism/memory. v1.0.0 died inside one monolithic step and the
-# failure-only log upload never ran (runner killed, steps left pending).
+# v1.0.2: v1.0.1 sync filled the runner disk (No space left on device).
+# Partial/shallow sync, aggressive prune, disk guard, ccache restored
+# only AFTER sync+patch prune so it never competes with source.
 on:
   workflow_dispatch:
     inputs:
@@ -30,11 +30,12 @@ jobs:
       STOCK_PATCH: "2026-09-05"
       USE_CCACHE: "1"
       CCACHE_COMPRESS: "1"
-      CCACHE_MAXSIZE: 4G
+      CCACHE_MAXSIZE: 2G
       CCACHE_DIR: /home/runner/ccache
       JOBS: "2"
       SYNC_JOBS: "2"
       GOMEMLIMIT: 6GiB
+      GIT_LFS_SKIP_SMUDGE: "1"
     steps:
       - uses: actions/checkout@v4
       - name: Free disk + swap
@@ -42,17 +43,10 @@ jobs:
         run: |
           mkdir -p logs artifact failure
           bash scripts/free-disk.sh 2>&1 | tee logs/free-disk.log
-      - name: Restore ccache
-        uses: actions/cache@v4
-        with:
-          path: /home/runner/ccache
-          key: verde-a64-ccache-${{ inputs.lineage_branch }}-${{ github.run_id }}
-          restore-keys: |
-            verde-a64-ccache-${{ inputs.lineage_branch }}-
       - name: "Phase deps"
         timeout-minutes: 20
         run: bash scripts/deps.sh 2>&1 | tee logs/deps.log
-      - name: "Phase sync (capped -j2, retry -j1)"
+      - name: "Phase sync (partial/shallow, disk-guarded)"
         timeout-minutes: 120
         run: bash scripts/sync.sh 2>&1 | tee logs/sync.log
       - name: Upload logs after sync
@@ -65,9 +59,16 @@ jobs:
             failure/
           retention-days: 7
           if-no-files-found: ignore
-      - name: "Phase patch + a64 target"
+      - name: "Phase patch + a64 target + prune"
         timeout-minutes: 30
         run: bash scripts/patch.sh 2>&1 | tee logs/patch.log
+      - name: Restore ccache (after sync+prune)
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/ccache
+          key: verde-a64-ccache-${{ inputs.lineage_branch }}-${{ github.run_id }}
+          restore-keys: |
+            verde-a64-ccache-${{ inputs.lineage_branch }}-
       - name: "Phase compile systemimage (-j2, capped memory)"
         timeout-minutes: 170
         run: bash scripts/compile.sh 2>&1 | tee logs/compile.log
