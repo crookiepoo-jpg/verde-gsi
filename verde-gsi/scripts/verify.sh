@@ -1,14 +1,16 @@
 #!/bin/bash
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
+phase_trap verify
 IMG=$(cat "$LOGS/systemimage-path.txt")
 mkdir -p "$ROOT/artifact"
 # ext4 magic at offset 1080
 MAGIC=$(dd if="$IMG" bs=1 skip=1080 count=2 2>/dev/null | od -An -tx1 | tr -d " \n")
 [ "$MAGIC" = "53ef" ] || { echo "VERIFY-FAIL ext4 magic=$MAGIC"; exit 1; }
 PROP=$(find "$ROM/out" -name build.prop -path "*system*" | head -1 || true)
-ABI=$(grep -m1 "^ro.product.cpu.abi=" "$PROP" 2>/dev/null | cut -d= -f2 || echo armeabi-v7a)
-PATCH=$(grep -m1 "^ro.build.version.security_patch=" "$PROP" 2>/dev/null | cut -d= -f2 || echo "$MIN_PATCH")
+[ -n "$PROP" ] && [ -f "$PROP" ] || { echo "VERIFY-FAIL build.prop missing"; exit 1; }
+ABI=$(grep -m1 "^ro.product.cpu.abi=" "$PROP" | cut -d= -f2)
+PATCH=$(grep -m1 "^ro.build.version.security_patch=" "$PROP" | cut -d= -f2)
 [ "$ABI" = "armeabi-v7a" ] || { echo "VERIFY-FAIL abi=$ABI"; exit 1; }
 [ ! "$PATCH" \< "$MIN_PATCH" ] || { echo "VERIFY-FAIL patch=$PATCH min=$MIN_PATCH"; exit 1; }
 xz -T2 -c "$IMG" > "$ROOT/artifact/verde-a64-system.img.xz"

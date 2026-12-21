@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
+phase_trap sync
 export PATH="$HOME/bin:$PATH"
 echo "== phase: sync $LINEAGE_BRANCH minimal+chunked jobs=$SYNC_JOBS batch=$SYNC_BATCH timeout=170m =="
 disk_guard sync-start 55

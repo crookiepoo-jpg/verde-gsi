@@ -9,7 +9,7 @@ for f in sorted((rom/".repo/manifests").rglob("*.xml"))+sorted((rom/".repo/local
     for p in root.iter("project"):
         if p.get("path") and p.get("name"): projects.append((p.get("path"),p.get("name")))
 projects=sorted(set(projects))
-DENY=("kernel/","cts","test/","sdk","device/google/","device/generic/goldfish","device/generic/cuttlefish","hardware/qcom/","device/qcom/","hardware/google/","prebuilts/ndk","prebuilts/gcc","prebuilts/vndk","external/OpenCL-CTS","external/chromium","prebuilts/abi-dumps","tools/test")
+DENY=("kernel/","cts","test/","sdk","device/google/","device/generic/goldfish","device/generic/cuttlefish","hardware/qcom/","device/qcom/","hardware/google/","prebuilts/ndk","prebuilts/gcc","prebuilts/vndk","external/OpenCL-CTS","external/chromium","prebuilts/abi-dumps","tools/test","prebuilts/clang-tools","prebuilts/go","prebuilts/bazel","prebuilts/remoteexecution-client","prebuilts/module_sdk","prebuilts/prebuiltapks","prebuilts/android-emulator","prebuilts/qemu-kernel","prebuilts/runtime","device/sample","external/OpenCL-Headers","hardware/nxp/","hardware/broadcom/","hardware/mediatek/","device/mediatek/")
 KEEP=("device/phh/","device/generic/arm","device/generic/common","device/lineage/","vendor/lineage","frameworks/base","build/","system/core","hardware/interfaces","hardware/libhardware")
 CORE={"device/phh/treble","vendor/lineage","frameworks/base","build/make","system/core"}
 kept=[]; removed=[]
