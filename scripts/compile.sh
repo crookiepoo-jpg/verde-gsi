@@ -4,7 +4,7 @@
 # A compile step that "succeeds" with no system.img is a failure.
 source "$(dirname "$0")/common.sh"
 phase_banner "compile $TARGET"
-disk_guard 20 compile-start
+disk_guard 30 compile-start
 heartbeat
 cd "$TREE"
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64

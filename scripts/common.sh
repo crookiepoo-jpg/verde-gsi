@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shared settings for split build phases. Sourced, not run directly.
 # v1.0.2: partial/shallow sync + disk guard (sync filled runner disk).
+# v1.0.4: minimal+chunked sync (117G tree filled disk); guard earlier.
 # v1.0.3: failures must fail the job (pipefail in workflow); a green
 # run with no system.img / no artifact is treated as failure.
 set -euo pipefail

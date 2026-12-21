@@ -3,7 +3,7 @@
 # treble_app, then prune git metadata before compile.
 source "$(dirname "$0")/common.sh"
 phase_banner "patch $PATCH_COMMIT"
-disk_guard 10 patch-start
+disk_guard 25 patch-start
 cd "$TREE"
 if [ ! -d LineageOS_gsi ]; then
   git clone -q --depth=1 https://github.com/MisterZtr/LineageOS_gsi.git LineageOS_gsi
@@ -44,4 +44,4 @@ find . -maxdepth 4 -name .git -type f -delete 2>/dev/null || true
 prune_runner_caches
 df -h /
 echo "patch OK"
-disk_guard 20 patch-end
+disk_guard 30 patch-end

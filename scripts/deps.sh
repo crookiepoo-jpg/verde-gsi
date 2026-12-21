@@ -23,4 +23,4 @@ java -version 2>&1 | head -1 || true
 "$HOME/bin/repo" --version 2>&1 | head -2 || true
 prune_runner_caches
 echo "deps OK"
-disk_guard 45 deps-end
+disk_guard 55 deps-end

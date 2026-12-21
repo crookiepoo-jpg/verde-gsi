@@ -1,60 +1,46 @@
 #!/usr/bin/env bash
-# Phase 2: partial + shallow source sync, disk-guarded (v1.0.2 fix).
+# Phase 2: minimal + chunked source sync (v1.0.4 disk fix).
+# v1.0.3 sync filled the runner: rom/ 117G, free_gb=1, even with
+# partial/shallow clone (checkout fetches every blob <=10M and
+# .repo objects duplicate the worktree). Now:
+#  1. minimal-manifest.py removes kernel/device/vendor/emulator/
+#     test/cts/huge-prebuilt projects a GSI never builds, generated
+#     from the resolved manifest (no stale hardcoded names).
+#  2. sync-chunked.py syncs in batches, pruning each batch's .repo
+#     git objects (patch-target projects keep theirs for git am),
+#     disk guard prunes <30G free and stops cleanly <18G free --
+#     long before the runner dies at 1G.
 source "$(dirname "$0")/common.sh"
 export PATH="$HOME/bin:$PATH"
 export GIT_LFS_SKIP_SMUDGE=1
-phase_banner "sync $BRANCH"
-disk_guard 45 sync-start
-heartbeat
+phase_banner "sync $BRANCH minimal+chunked"
+disk_guard 55 sync-start
 mkdir -p "$TREE" && cd "$TREE"
 if [ ! -d .repo ]; then
   repo init -u https://github.com/LineageOS/android.git -b "$BRANCH" \
-    --depth=1 --partial-clone --clone-filter=blob:limit=10M \
-    --no-clone-bundle -g default,-darwin
+    --depth=1 --partial-clone --clone-filter=blob:none \
+    --no-clone-bundle -g default,-darwin,-mips,-notdefault
 fi
 if [ ! -d .repo/local_manifests ]; then
   git clone -q --depth=1 https://github.com/MisterZtr/treble_manifest.git \
     .repo/local_manifests -b "$BRANCH"
 fi
-
-sync_try() {
-  repo sync -c --force-sync --optimized-fetch --no-tags --no-clone-bundle \
-    --prune --retry-fetches=3 -j"$1" &
-  local pid=$! free
-  while kill -0 "$pid" 2>/dev/null; do
-    sleep 30
-    free="$(disk_free_gb)"
-    if [ "${free:-99}" -lt 8 ]; then
-      echo "disk-watch free_gb=$free pruning caches"
-      prune_runner_caches
-      free="$(disk_free_gb)"
-    fi
-    if [ "${free:-99}" -lt 3 ]; then
-      echo "DISK-GUARD-FAIL phase=sync free_gb=$free stopping sync cleanly" \
-        | tee "$ROOT/failure/disk-guard.txt"
-      kill "$pid" 2>/dev/null || true
-      sleep 5
-      kill -9 "$pid" 2>/dev/null || true
-      wait "$pid" 2>/dev/null || true
-      return 97
-    fi
-  done
-  wait "$pid"
-}
-
-rc=0
-sync_try "$SYNC_JOBS" || rc=$?
-if [ "$rc" = 97 ]; then
-  echo "sync stopped by disk guard; see failure/disk-guard.txt" >&2
-  df -h /; du -sh "$TREE" 2>/dev/null || true
-  exit 97
+# Pinned patches cloned BEFORE sync so sync-chunked knows which
+# projects must keep git objects for `git am` in the patch phase.
+if [ ! -d LineageOS_gsi ]; then
+  git clone -q --depth=1 https://github.com/MisterZtr/LineageOS_gsi.git \
+    LineageOS_gsi
 fi
-if [ "$rc" != 0 ]; then
-  echo "WARN sync -j$SYNC_JOBS failed rc=$rc; retry -j1"
-  disk_guard 10 sync-retry
-  sync_try 1 || { echo "WARN sync retry failed; last try -j1"; sync_try 1; }
-fi
+git -C LineageOS_gsi fetch -q --depth=1 origin "$PATCH_COMMIT" || true
+git -C LineageOS_gsi checkout -q "$PATCH_COMMIT"
+
+python3 "$ROOT/scripts/minimal-manifest.py" "$TREE" \
+  "$ROOT/logs/minimal-manifest.txt"
+cp "$ROOT/logs/minimal-manifest.txt" "$ROOT/failure/" 2>/dev/null || true
+head -1 "$ROOT/logs/minimal-manifest.txt"
+
+python3 "$ROOT/scripts/sync-chunked.py" "$ROOT"
 echo "sync OK"
 df -h /
 du -sh "$TREE" 2>/dev/null || true
-disk_guard 12 sync-end
+disk_guard 25 sync-end

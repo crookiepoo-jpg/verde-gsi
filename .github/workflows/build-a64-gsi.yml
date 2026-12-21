@@ -1,6 +1,9 @@
 name: Build verde a64 GSI
 # Manual only. Public repo required: free minutes + large runner disk.
 # v1.0.2: partial/shallow sync, disk guard (sync filled runner disk).
+# v1.0.4: sync filled disk (rom/ 117G, free_gb=1). Minimal manifest
+# generated from resolved manifest + chunked sync pruning .repo
+# objects per batch + disk guard prune<30G/stop<18G. See sync.sh.
 # v1.0.3: run finished SUCCESS with NO artifact. Root cause class:
 # phase steps piped through tee without pipefail, so a failing phase
 # still showed green, and upload-artifact defaulted to warn on empty.
@@ -41,6 +44,9 @@ jobs:
       CCACHE_DIR: /home/runner/ccache
       JOBS: "2"
       SYNC_JOBS: "2"
+      SYNC_BATCH: "40"
+      DISK_PRUNE_GB: "30"
+      DISK_STOP_GB: "18"
       GOMEMLIMIT: 6GiB
       GIT_LFS_SKIP_SMUDGE: "1"
     steps:
@@ -56,8 +62,8 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/deps.sh 2>&1 | tee logs/deps.log
-      - name: "Phase sync (partial/shallow, disk-guarded)"
-        timeout-minutes: 120
+      - name: "Phase sync (minimal+chunked, disk-guarded)"
+        timeout-minutes: 140
         run: |
           set -euo pipefail
           bash scripts/sync.sh 2>&1 | tee logs/sync.log
@@ -84,7 +90,7 @@ jobs:
           restore-keys: |
             verde-a64-ccache-${{ inputs.lineage_branch }}-
       - name: "Phase compile systemimage (-j2, capped memory)"
-        timeout-minutes: 170
+        timeout-minutes: 150
         run: |
           set -euo pipefail
           bash scripts/compile.sh 2>&1 | tee logs/compile.log
