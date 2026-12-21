@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# Phase 2: partial + shallow source sync, disk-guarded.
-# v1.0.1 filled the runner disk during sync (No space left on device).
-# v1.0.2: partial clone (large blobs lazy-fetched only if the build
-# touches them), depth=1, no LFS smudge, no darwin group, ccache not
-# restored yet, watchdog prunes caches and stops sync cleanly before
-# the disk hits zero so logs still upload.
+# Phase 2: partial + shallow source sync, disk-guarded (v1.0.2 fix).
 source "$(dirname "$0")/common.sh"
 export PATH="$HOME/bin:$PATH"
 export GIT_LFS_SKIP_SMUDGE=1
@@ -23,8 +18,6 @@ if [ ! -d .repo/local_manifests ]; then
 fi
 
 sync_try() {
-  # Monitored sync: prune caches when disk gets low; stop cleanly
-  # (DISK-GUARD-FAIL + logs) rather than filling the runner to zero.
   repo sync -c --force-sync --optimized-fetch --no-tags --no-clone-bundle \
     --prune --retry-fetches=3 -j"$1" &
   local pid=$! free

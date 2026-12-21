@@ -5,5 +5,8 @@ for verde (HPPH88L). Manual workflow_dispatch only. Artifact only;
 no device contact. Managed by verde-gsi-build: update this repo with
 `verde-gsi-build update <repo-dir>`, commit, push, rerun workflow.
 
+v1.0.3: pipefail on every step, find-systemimage-or-fail in compile
+and verify, artifact asserted before upload, upload
+if-no-files-found: error (v1.0.2 run was green with no artifact).
 v1.0.2: partial/shallow sync, aggressive prune, disk guard,
 ccache restored after sync+patch (v1.0.1 sync filled runner disk).

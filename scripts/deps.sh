@@ -1,23 +1,26 @@
 #!/usr/bin/env bash
-# Phase 1: build dependencies + repo tool. No source, no compile.
+# Phase 1: build dependencies + repo tool.
 source "$(dirname "$0")/common.sh"
-phase_banner deps
+phase_banner "deps"
+export DEBIAN_FRONTEND=noninteractive
 sudo apt-get update -qq
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-  git-core gnupg flex bison build-essential zip curl \
-  zlib1g-dev gcc-multilib g++-multilib libc6-dev-i386 libncurses-dev \
-  x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev libxml2-utils \
-  xsltproc unzip fontconfig ccache lz4 xz-utils e2fsprogs python3 rsync \
-  openjdk-17-jdk-headless > /dev/null
-# Prune apt immediately: every GB counts for sync (v1.0.2).
-prune_runner_caches
+sudo apt-get install -y -qq \
+  bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+  git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev \
+  lib32z1-dev liblz4-tool libncurses-dev libsdl1.2-dev libssl-dev \
+  libxml2 libxml2-utils lzop openjdk-17-jdk pngcrush python3 rsync \
+  schedtool squashfs-tools xsltproc xz-utils zip zlib1g-dev >/dev/null
 mkdir -p "$HOME/bin"
-curl -s https://storage.googleapis.com/git-repo-downloads/repo > "$HOME/bin/repo"
-chmod +x "$HOME/bin/repo"
-git config --global user.name "verde-gsi-build"
+if [ ! -x "$HOME/bin/repo" ]; then
+  curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo \
+    -o "$HOME/bin/repo"
+  chmod +x "$HOME/bin/repo"
+fi
 git config --global user.email "verde-gsi-build@localhost"
+git config --global user.name "verde-gsi-build"
 git config --global color.ui false
-git config --global core.compression 0
-git config --global http.postBuffer 524288000
+java -version 2>&1 | head -1 || true
+"$HOME/bin/repo" --version 2>&1 | head -2 || true
+prune_runner_caches
 echo "deps OK"
-df -h /
+disk_guard 45 deps-end

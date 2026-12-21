@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Phase 3: TrebleDroid patches (pinned), BPF fallback check, a64 target,
-# treble_app, then PRUNE git metadata before compile (v1.0.2 disk fix:
-# .repo object stores are tens of GB the compile never needs).
+# treble_app, then prune git metadata before compile.
 source "$(dirname "$0")/common.sh"
 phase_banner "patch $PATCH_COMMIT"
 disk_guard 10 patch-start
@@ -23,7 +22,6 @@ fi
 echo "bpf_fallback=$BPF_FALLBACK" | tee "$ROOT/logs/bpf.txt" "$ROOT/failure/bpf.txt"
 echo "NOTE absent fallback = Android 16 QPR2 guest may not boot on 4.19; DSU discard rolls back." \
   >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
-echo "bpf_fallback=$BPF_FALLBACK" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
 if [ -n "${GITHUB_ENV:-}" ]; then
   echo "BPF_FALLBACK=$BPF_FALLBACK" >> "$GITHUB_ENV"
 fi
@@ -42,7 +40,6 @@ fi
 echo "== prune git metadata before compile =="
 du -sh .repo 2>/dev/null || true
 rm -rf .repo LineageOS_gsi/.git
-# Dangling per-project .git files are harmless to the build; drop them.
 find . -maxdepth 4 -name .git -type f -delete 2>/dev/null || true
 prune_runner_caches
 df -h /

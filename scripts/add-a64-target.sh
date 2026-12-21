@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Generate lineage_a64_bvN4 product from the arm64 one (MisterZtr tree
-# ships arm64 targets only; device_phh_treble supports a64).
+# Generate lineage_a64_bvN4 product from the arm64 one.
 set -euo pipefail
 TREE="${1:?usage: add-a64-target.sh <tree>}"
 DEV="$TREE/device/phh/treble"
@@ -19,7 +18,6 @@ if [ ! -f "$DST" ]; then
   echo "generated $DST"
 fi
 grep -q 'lineage_a64_bvN4' "$DST"
-# ext4 for kernel 4.19 (EROFS not safe), vanilla no-SU bvN.
 if ! grep -q 'BOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE' "$DST"; then
   printf '\nBOARD_SYSTEMIMAGE_FILE_SYSTEM_TYPE := ext4\n' >> "$DST"
 fi

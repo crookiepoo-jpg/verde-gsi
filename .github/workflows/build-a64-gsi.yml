@@ -1,8 +1,12 @@
 name: Build verde a64 GSI
 # Manual only. Public repo required: free minutes + large runner disk.
-# v1.0.2: v1.0.1 sync filled the runner disk (No space left on device).
-# Partial/shallow sync, aggressive prune, disk guard, ccache restored
-# only AFTER sync+patch prune so it never competes with source.
+# v1.0.2: partial/shallow sync, disk guard (sync filled runner disk).
+# v1.0.3: run finished SUCCESS with NO artifact. Root cause class:
+# phase steps piped through tee without pipefail, so a failing phase
+# still showed green, and upload-artifact defaulted to warn on empty.
+# Fix: shell: bash (pipefail) + explicit set -o pipefail in every run
+# step, compile/verify find systemimage or fail, assert artifact
+# present, upload-artifact if-no-files-found: error. Green = artifact.
 on:
   workflow_dispatch:
     inputs:
@@ -23,6 +27,9 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
     env:
       BRANCH: ${{ inputs.lineage_branch }}
       PATCH_COMMIT: ${{ inputs.patch_commit }}
@@ -41,14 +48,19 @@ jobs:
       - name: Free disk + swap
         timeout-minutes: 15
         run: |
+          set -euo pipefail
           mkdir -p logs artifact failure
           bash scripts/free-disk.sh 2>&1 | tee logs/free-disk.log
       - name: "Phase deps"
         timeout-minutes: 20
-        run: bash scripts/deps.sh 2>&1 | tee logs/deps.log
+        run: |
+          set -euo pipefail
+          bash scripts/deps.sh 2>&1 | tee logs/deps.log
       - name: "Phase sync (partial/shallow, disk-guarded)"
         timeout-minutes: 120
-        run: bash scripts/sync.sh 2>&1 | tee logs/sync.log
+        run: |
+          set -euo pipefail
+          bash scripts/sync.sh 2>&1 | tee logs/sync.log
       - name: Upload logs after sync
         if: always()
         uses: actions/upload-artifact@v4
@@ -61,7 +73,9 @@ jobs:
           if-no-files-found: ignore
       - name: "Phase patch + a64 target + prune"
         timeout-minutes: 30
-        run: bash scripts/patch.sh 2>&1 | tee logs/patch.log
+        run: |
+          set -euo pipefail
+          bash scripts/patch.sh 2>&1 | tee logs/patch.log
       - name: Restore ccache (after sync+prune)
         uses: actions/cache@v4
         with:
@@ -71,13 +85,28 @@ jobs:
             verde-a64-ccache-${{ inputs.lineage_branch }}-
       - name: "Phase compile systemimage (-j2, capped memory)"
         timeout-minutes: 170
-        run: bash scripts/compile.sh 2>&1 | tee logs/compile.log
+        run: |
+          set -euo pipefail
+          bash scripts/compile.sh 2>&1 | tee logs/compile.log
+          test -s logs/systemimage-path.txt
+          test -s "$(cat logs/systemimage-path.txt)"
       - name: "Phase verify + package"
         timeout-minutes: 20
         run: |
+          set -euo pipefail
           bash scripts/verify-image.sh "$PWD/rom" "$PWD/artifact" \
             "${BPF_FALLBACK:-unknown}" "$PATCH_COMMIT" "$BRANCH" \
             2>&1 | tee logs/verify.log
+      - name: Assert artifact present
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          ls -lhR artifact/
+          test -s artifact/lineage-23.2-verde-a64_bvN4-ext4.img.xz
+          test -s artifact/sha256sums.txt
+          test -s artifact/build-info.json
+          (cd artifact && sha256sum -c sha256sums.txt)
+          echo "ARTIFACT-ASSERT-OK"
       - name: Upload GSI artifact
         if: success()
         uses: actions/upload-artifact@v4
@@ -86,15 +115,18 @@ jobs:
           path: artifact/
           retention-days: 7
           compression-level: 0
+          if-no-files-found: error
       - name: Diagnostics (always)
         if: always()
         run: |
+          set -uo pipefail
           {
             echo "## diagnostics $(date -u +%H:%M:%SZ)"
             echo '```'
             df -h / || true
             free -h || true
-            sudo dmesg 2>/dev/null | tail -n 30 || echo "dmesg unavailable"
+            ls -lhR artifact/ 2>/dev/null || echo "artifact/ missing"
+            cat logs/systemimage-path.txt 2>/dev/null || echo "no systemimage-path recorded"
             for f in logs/*.log; do
               [ -f "$f" ] || continue
               echo "--- tail $f ---"

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Shared settings for split build phases. Sourced, not run directly.
-# v1.0.2: v1.0.1 sync filled the runner disk (No space left on device,
-# runner died writing its own log). Partial/shallow sync, aggressive
-# prune, disk guard that fails clean with logs instead of a dead runner.
+# v1.0.2: partial/shallow sync + disk guard (sync filled runner disk).
+# v1.0.3: failures must fail the job (pipefail in workflow); a green
+# run with no system.img / no artifact is treated as failure.
 set -euo pipefail
 ROOT="${ROOT:-$PWD}"
 TREE="${TREE:-$ROOT/rom}"
@@ -18,7 +18,6 @@ disk_free_gb() {
 }
 
 prune_runner_caches() {
-  # Cheap reclaim, safe mid-build: package caches, docker, apt lists.
   sudo apt-get clean 2>/dev/null || true
   sudo rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb 2>/dev/null || true
   sudo docker image prune -af 2>/dev/null || true
@@ -26,8 +25,6 @@ prune_runner_caches() {
 }
 
 disk_guard() {
-  # disk_guard <min-free-gb> <phase>: fail clean (logs still upload)
-  # instead of letting the runner die on a full disk with no artifact.
   local min="$1" phase="$2" free
   free="$(disk_free_gb)"
   echo "disk-guard phase=$phase free_gb=$free min_gb=$min"
