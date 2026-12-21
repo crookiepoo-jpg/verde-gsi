@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# Chunked minimal sync v1.2.2: huge units FIRST (fail fast on disk),
+# Chunked minimal sync v1.2.3: huge units FIRST (fail fast on disk),
 # small batches, huge projects solo,
 # object-store prune after every unit, free-disk before/after each unit.
-import os, pathlib, shutil, subprocess, sys
+import os, pathlib, shutil, subprocess, sys, time
 rom=pathlib.Path(sys.argv[1]); kept=[tuple((l.split("\t")+[""])[:2]) for l in pathlib.Path(sys.argv[2]).read_text().splitlines() if l.strip()]
 batch=int(os.environ.get("SYNC_BATCH","8")); jobs=os.environ.get("SYNC_JOBS","3")
 # Defensive: repo init disables darwin/mips/notdefault groups; explicit sync
@@ -49,12 +49,21 @@ for idx,projects in enumerate(units,1):
     if free_gb()<10:
         print(f"DISK-GUARD-FAIL phase=sync unit={idx}/{len(units)} free_gb={free_gb()}"); sys.exit(1)
     rc=sync(projects,jobs)
-    if rc: print(f"WARN unit {idx}/{len(units)} rc={rc} free_gb={free_gb()}; retry -j1"); rc=sync(projects,"1")
+    # Transient promisor/RPC stalls (run18 clang curl28) retry -j1 w/ backoff.
+    for attempt,wait in enumerate((20,40,80),1):
+        if not rc: break
+        print(f"WARN unit {idx}/{len(units)} rc={rc} free_gb={free_gb()}; transient-retry {attempt}/3 -j1 in {wait}s",flush=True)
+        time.sleep(wait); rc=sync(projects,"1")
     if rc:
         # Per-project fallback: one bad project must not kill the whole sync.
         bad=[]
         for p in projects:
-            if sync([p],"1"): bad.append(p[0])
+            rc=1
+            for attempt,wait in enumerate((0,30,60)):
+                if wait: time.sleep(wait)
+                rc=sync([p],"1")
+                if not rc: break
+            if rc: bad.append(p[0])
             else: prune([p]); done.append(p)
         if bad: print("ERROR sync failed projects:",",".join(bad),f"free_gb={free_gb()}"); sys.exit(1)
     else:
