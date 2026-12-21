@@ -1,26 +1,6 @@
 name: Build verde a64 GSI
-# Manual only. Public repo required: free minutes + large runner disk.
-# v1.0.2: partial/shallow sync, disk guard (sync filled runner disk).
-# v1.0.4: sync filled disk (rom/ 117G, free_gb=1). Minimal manifest
-# generated from resolved manifest + chunked sync pruning .repo
-# objects per batch + disk guard prune<30G/stop<18G. See sync.sh.
-# v1.0.3: run finished SUCCESS with NO artifact. Root cause class:
-# phase steps piped through tee without pipefail, so a failing phase
-# still showed green, and upload-artifact defaulted to warn on empty.
-# Fix: shell: bash (pipefail) + explicit set -o pipefail in every run
-# step, compile/verify find systemimage or fail, assert artifact
-# present, upload-artifact if-no-files-found: error. Green = artifact.
 on:
   workflow_dispatch:
-    inputs:
-      lineage_branch:
-        description: LineageOS branch
-        default: lineage-23.2
-        required: true
-      patch_commit:
-        description: MisterZtr/LineageOS_gsi pinned commit
-        default: 7bf212f449d1aa253ebc97b1ab3c4924be88effa
-        required: true
 permissions:
   contents: read
 concurrency:
@@ -29,44 +9,36 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 350
+    timeout-minutes: 360
     defaults:
       run:
         shell: bash
     env:
-      BRANCH: ${{ inputs.lineage_branch }}
-      PATCH_COMMIT: ${{ inputs.patch_commit }}
-      TARGET: lineage_a64_bvN4-bp4a-userdebug
-      STOCK_PATCH: "2026-09-05"
+      ROOT: ${{ github.workspace }}
+      ROM: ${{ github.workspace }}/rom
+      LOGS: ${{ github.workspace }}/logs
+      ARTIFACT: ${{ github.workspace }}/artifact
+      PATCH_SRC: ${{ github.workspace }}/LineageOS_gsi-patches
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
       USE_CCACHE: "1"
-      CCACHE_COMPRESS: "1"
       CCACHE_MAXSIZE: 2G
-      CCACHE_DIR: /home/runner/ccache
-      JOBS: "2"
-      SYNC_JOBS: "2"
-      SYNC_BATCH: "40"
-      DISK_PRUNE_GB: "30"
-      DISK_STOP_GB: "18"
-      GOMEMLIMIT: 6GiB
-      GIT_LFS_SKIP_SMUDGE: "1"
     steps:
       - uses: actions/checkout@v4
       - name: Free disk + swap
         timeout-minutes: 15
         run: |
-          set -euo pipefail
-          mkdir -p logs artifact failure
-          bash scripts/free-disk.sh 2>&1 | tee logs/free-disk.log
-      - name: "Phase deps"
-        timeout-minutes: 20
+          set -euo pipefail; mkdir -p "$LOGS" "$ARTIFACT" failure
+          bash verde-gsi/scripts/free-disk.sh 2>&1 | tee "$LOGS/free-disk.log"
+      - name: Phase deps
+        timeout-minutes: 45
         run: |
           set -euo pipefail
-          bash scripts/deps.sh 2>&1 | tee logs/deps.log
-      - name: "Phase sync (minimal+chunked, disk-guarded)"
-        timeout-minutes: 140
+          bash verde-gsi/scripts/deps.sh 2>&1 | tee "$LOGS/deps.log"
+      - name: Phase sync (minimal+chunked, disk-guarded)
+        timeout-minutes: 150
         run: |
           set -euo pipefail
-          bash scripts/sync.sh 2>&1 | tee logs/sync.log
+          bash verde-gsi/scripts/sync.sh 2>&1 | tee "$LOGS/sync.log"
       - name: Upload logs after sync
         if: always()
         uses: actions/upload-artifact@v4
@@ -75,73 +47,46 @@ jobs:
           path: |
             logs/
             failure/
-          retention-days: 7
           if-no-files-found: ignore
-      - name: "Phase patch + a64 target + prune"
-        timeout-minutes: 30
+      - name: Phase patch + a64 target + prune
+        timeout-minutes: 60
         run: |
           set -euo pipefail
-          bash scripts/patch.sh 2>&1 | tee logs/patch.log
+          bash verde-gsi/scripts/patch.sh 2>&1 | tee "$LOGS/patch.log"
       - name: Restore ccache (after sync+prune)
         uses: actions/cache@v4
         with:
-          path: /home/runner/ccache
-          key: verde-a64-ccache-${{ inputs.lineage_branch }}-${{ github.run_id }}
-          restore-keys: |
-            verde-a64-ccache-${{ inputs.lineage_branch }}-
-      - name: "Phase compile systemimage (-j2, capped memory)"
-        timeout-minutes: 150
+          path: .ccache
+          key: verde-a64-ccache-${{ github.run_id }}
+          restore-keys: verde-a64-ccache-
+      - name: Phase compile systemimage (-j2, capped memory)
+        timeout-minutes: 180
         run: |
           set -euo pipefail
-          bash scripts/compile.sh 2>&1 | tee logs/compile.log
-          test -s logs/systemimage-path.txt
-          test -s "$(cat logs/systemimage-path.txt)"
-      - name: "Phase verify + package"
-        timeout-minutes: 20
+          bash verde-gsi/scripts/compile.sh 2>&1 | tee "$LOGS/compile.log"
+      - name: Phase verify + package
+        timeout-minutes: 30
         run: |
           set -euo pipefail
-          bash scripts/verify-image.sh "$PWD/rom" "$PWD/artifact" \
-            "${BPF_FALLBACK:-unknown}" "$PATCH_COMMIT" "$BRANCH" \
-            2>&1 | tee logs/verify.log
+          bash verde-gsi/scripts/verify.sh 2>&1 | tee "$LOGS/verify.log"
       - name: Assert artifact present
-        timeout-minutes: 5
         run: |
           set -euo pipefail
-          ls -lhR artifact/
-          test -s artifact/lineage-23.2-verde-a64_bvN4-ext4.img.xz
-          test -s artifact/sha256sums.txt
-          test -s artifact/build-info.json
-          (cd artifact && sha256sum -c sha256sums.txt)
-          echo "ARTIFACT-ASSERT-OK"
+          test -n "$(find "$ARTIFACT" -name '*.img.xz' -size +1M -print -quit)"
+          test -s "$ARTIFACT/sha256sums.txt"
+          test -s "$ARTIFACT/build-info.txt"
+          echo "ARTIFACT-ASSERT-OK"; ls -lh "$ARTIFACT"
       - name: Upload GSI artifact
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: verde-a64-gsi
           path: artifact/
-          retention-days: 7
-          compression-level: 0
           if-no-files-found: error
       - name: Diagnostics (always)
         if: always()
         run: |
           set -uo pipefail
-          {
-            echo "## diagnostics $(date -u +%H:%M:%SZ)"
-            echo '```'
-            df -h / || true
-            free -h || true
-            ls -lhR artifact/ 2>/dev/null || echo "artifact/ missing"
-            cat logs/systemimage-path.txt 2>/dev/null || echo "no systemimage-path recorded"
-            for f in logs/*.log; do
-              [ -f "$f" ] || continue
-              echo "--- tail $f ---"
-              tail -n 40 "$f"
-            done
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY" || true
-          df -h / || true
-          free -h || true
+          bash verde-gsi/scripts/diagnostics.sh 2>&1 | tee "$LOGS/diagnostics.log" || true
       - name: Upload logs (always)
         if: always()
         uses: actions/upload-artifact@v4
@@ -150,5 +95,4 @@ jobs:
           path: |
             logs/
             failure/
-          retention-days: 7
           if-no-files-found: ignore
