@@ -25,14 +25,19 @@ if [ ! -d .repo/local_manifests ]; then
   git clone -q --depth=1 https://github.com/MisterZtr/treble_manifest.git \
     .repo/local_manifests -b "$BRANCH"
 fi
-# Pinned patches cloned BEFORE sync so sync-chunked knows which
-# projects must keep git objects for `git am` in the patch phase.
-if [ ! -d LineageOS_gsi ]; then
-  git clone -q --depth=1 https://github.com/MisterZtr/LineageOS_gsi.git \
-    LineageOS_gsi
+# v1.0.6: do NOT pre-clone LineageOS_gsi into rom/. treble_manifest
+# lists it as a repo project, so repo sync owns rom/LineageOS_gsi;
+# the v1.0.4/v1.0.5 manual pre-clone (real .git dir) collided with
+# repo's gitfile checkout: batch 1/26 "unsupported checkout state".
+# Heal a stale pre-clone from those versions, then clone the pinned
+# patches OUTSIDE rom/ ($PATCH_SRC) purely so sync-chunked knows
+# which projects must keep git objects for `git am`.
+if [ -d LineageOS_gsi/.git ]; then
+  echo "removing stale manual LineageOS_gsi pre-clone; repo sync owns it"
+  rm -rf LineageOS_gsi
 fi
-git -C LineageOS_gsi fetch -q --depth=1 origin "$PATCH_COMMIT" || true
-git -C LineageOS_gsi checkout -q "$PATCH_COMMIT"
+ensure_patch_src
+echo "patches pre-clone (outside rom): $PATCH_SRC"
 
 python3 "$ROOT/scripts/minimal-manifest.py" "$TREE" \
   "$ROOT/logs/minimal-manifest.txt"

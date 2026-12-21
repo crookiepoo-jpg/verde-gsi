@@ -4,6 +4,11 @@
 # v1.0.4: minimal+chunked sync (117G tree filled disk); guard earlier.
 # v1.0.3: failures must fail the job (pipefail in workflow); a green
 # run with no system.img / no artifact is treated as failure.
+# v1.0.6: patches pre-clone lives OUTSIDE rom/ ($PATCH_SRC). The
+# treble_manifest adds LineageOS_gsi as a repo project, so repo sync
+# owns rom/LineageOS_gsi; a manual pre-clone there (real .git dir
+# where repo expects a gitfile) died batch 1/26 with
+# "unsupported checkout state".
 set -euo pipefail
 ROOT="${ROOT:-$PWD}"
 TREE="${TREE:-$ROOT/rom}"
@@ -12,6 +17,22 @@ PATCH_COMMIT="${PATCH_COMMIT:-7bf212f449d1aa253ebc97b1ab3c4924be88effa}"
 TARGET="${TARGET:-lineage_a64_bvN4-bp4a-userdebug}"
 JOBS="${JOBS:-2}"
 SYNC_JOBS="${SYNC_JOBS:-2}"
+PATCH_SRC="${PATCH_SRC:-$ROOT/LineageOS_gsi-patches}"
+PATCH_URL="https://github.com/MisterZtr/LineageOS_gsi.git"
+
+export PATCH_SRC
+
+# Pinned patches clone OUTSIDE the repo tree: only used pre-sync to
+# derive which projects keep git objects for git am. The copy the
+# patch phase applies from is rom/LineageOS_gsi, synced by repo.
+ensure_patch_src() {
+  if [ ! -d "$PATCH_SRC/.git" ]; then
+    rm -rf "$PATCH_SRC"
+    git clone -q --depth=1 "$PATCH_URL" "$PATCH_SRC"
+  fi
+  git -C "$PATCH_SRC" fetch -q --depth=1 origin "$PATCH_COMMIT" || true
+  git -C "$PATCH_SRC" checkout -q "$PATCH_COMMIT"
+}
 mkdir -p "$ROOT/logs" "$ROOT/artifact" "$ROOT/failure"
 
 disk_free_gb() {

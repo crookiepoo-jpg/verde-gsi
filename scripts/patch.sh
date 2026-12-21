@@ -5,11 +5,21 @@ source "$(dirname "$0")/common.sh"
 phase_banner "patch $PATCH_COMMIT"
 disk_guard 25 patch-start
 cd "$TREE"
-if [ ! -d LineageOS_gsi ]; then
-  git clone -q --depth=1 https://github.com/MisterZtr/LineageOS_gsi.git LineageOS_gsi
+# rom/LineageOS_gsi is a repo-synced project (treble_manifest);
+# v1.0.6 keeps its git objects through chunked sync so the pinned
+# commit can be checked out here, exactly like upstream's flow.
+if [ -e LineageOS_gsi/.git ]; then
+  git -C LineageOS_gsi fetch -q --depth=1 origin "$PATCH_COMMIT" || true
+  git -C LineageOS_gsi checkout -q "$PATCH_COMMIT"
+else
+  # Sync did not deliver it (manifest change?): fall back to the
+  # pinned outside clone. No repo sync runs after this phase, so
+  # materialising it in the tree now cannot collide with anything.
+  echo "WARN rom/LineageOS_gsi missing after sync; using $PATCH_SRC"
+  ensure_patch_src
+  rm -rf LineageOS_gsi
+  cp -a "$PATCH_SRC" LineageOS_gsi
 fi
-git -C LineageOS_gsi fetch -q --depth=1 origin "$PATCH_COMMIT" || true
-git -C LineageOS_gsi checkout -q "$PATCH_COMMIT"
 bash LineageOS_gsi/patches/apply-patches.sh .
 
 echo "== legacy-kernel BPF fallback check (verde kernel 4.19) =="

@@ -5,6 +5,9 @@ for verde (HPPH88L). Manual workflow_dispatch only. Artifact only;
 no device contact. Managed by verde-gsi-build: update this repo with
 `verde-gsi-build update <repo-dir>`, commit, push, rerun workflow.
 
+v1.0.6: patches pre-clone moved outside rom/ (repo sync owns
+rom/LineageOS_gsi via treble_manifest; manual pre-clone collided:
+unsupported checkout state). Stale pre-clone healed pre-sync.
 v1.0.5: remove-project deduped by project name + optional=true
 (shared names like LineageOS/android_device_qcom_sepolicy aborted
 repo sync); mixed kept/denied names kept, reported SKIP-MIXED.

@@ -44,6 +44,9 @@ STOP_FREE_GB = int(os.environ.get("DISK_STOP_GB", "18"))
 CORE_KEEP_GIT = (
     "device/phh/treble", "vendor/hardware_overlay", "vendor/lineage",
     "treble_app", "treble_adapter", "build/make", "build/soong",
+    # v1.0.6: repo sync owns rom/LineageOS_gsi (treble_manifest
+    # project); keep its git so patch.sh can pin PATCH_COMMIT.
+    "LineageOS_gsi",
 )
 
 
@@ -51,10 +54,21 @@ def free_gb(path="/"):
     return shutil.disk_usage(path).free // (1024 ** 3)
 
 
-def patch_keep_paths(tree, project_paths):
-    """Projects whose git objects must survive for git-am patching."""
+def patch_keep_paths(tree, project_paths, root=None):
+    """Projects whose git objects must survive for git-am patching.
+
+    v1.0.6: patch names come from the pinned clone OUTSIDE rom/
+    ($PATCH_SRC, default <root>/LineageOS_gsi-patches). Pre-cloning
+    into rom/LineageOS_gsi collided with repo sync, which owns that
+    path via treble_manifest ("unsupported checkout state")."""
     keep = set()
-    patches = Path(tree) / "LineageOS_gsi" / "patches"
+    candidates = []
+    if os.environ.get("PATCH_SRC"):
+        candidates.append(Path(os.environ["PATCH_SRC"]) / "patches")
+    if root is not None:
+        candidates.append(Path(root) / "LineageOS_gsi-patches" / "patches")
+    candidates.append(Path(tree) / "LineageOS_gsi" / "patches")
+    patches = next((c for c in candidates if c.is_dir()), candidates[-1])
     if patches.is_dir():
         by_underscore = {p.replace("/", "_"): p for p in project_paths}
         for entry in patches.iterdir():
@@ -181,7 +195,7 @@ def main(argv):
               file=sys.stderr)
         return 1
     kept = sorted(p for p in projects if not mm.is_removed(p))
-    keep_git = patch_keep_paths(tree, kept)
+    keep_git = patch_keep_paths(tree, kept, root)
     print(f"sync-chunked projects={len(kept)} batch={BATCH} "
           f"jobs={JOBS} keep_git={len(keep_git)} "
           f"free_gb={free_gb('/')}", flush=True)
