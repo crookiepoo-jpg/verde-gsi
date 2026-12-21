@@ -9,13 +9,13 @@ for f in sorted((rom/".repo/manifests").rglob("*.xml"))+sorted((rom/".repo/local
     for p in root.iter("project"):
         if p.get("path") and p.get("name"): projects.append((p.get("path"),p.get("name")))
 projects=sorted(set(projects))
-DENY=("kernel/","cts","test/","sdk","device/google/","device/generic/goldfish","device/generic/cuttlefish","hardware/qcom/","device/qcom/","hardware/google/","prebuilts/ndk","prebuilts/gcc","prebuilts/vndk","external/OpenCL-CTS","external/chromium","prebuilts/abi-dumps","tools/test","prebuilts/clang-tools","prebuilts/go","prebuilts/bazel","prebuilts/remoteexecution-client","prebuilts/module_sdk","prebuilts/prebuiltapks","prebuilts/android-emulator","prebuilts/qemu-kernel","prebuilts/runtime","device/sample","external/OpenCL-Headers","hardware/nxp/","hardware/broadcom/","hardware/mediatek/","device/mediatek/")
-KEEP=("device/phh/","device/generic/arm","device/generic/common","device/lineage/","vendor/lineage","frameworks/base","build/","system/core","hardware/interfaces","hardware/libhardware")
+DENY=("kernel/","cts","test/","sdk","device/google/","device/generic/goldfish","device/generic/cuttlefish","hardware/qcom/","device/qcom/","hardware/google/","prebuilts/ndk","prebuilts/gcc","prebuilts/vndk","external/OpenCL-CTS","external/chromium","prebuilts/abi-dumps","tools/test","prebuilts/clang-tools","prebuilts/go","prebuilts/bazel","prebuilts/remoteexecution-client","prebuilts/module_sdk","prebuilts/prebuiltapks","prebuilts/android-emulator","prebuilts/qemu-kernel","prebuilts/runtime","device/sample","external/OpenCL-Headers","hardware/nxp/","hardware/broadcom/","hardware/mediatek/","device/mediatek/","device/","hardware/","vendor/","development/","platform_testing/","external/robolectric","external/mockito","prebuilts/misc","prebuilts/simpleperf","external/icu/tools","packages/apps/TV","packages/apps/Car")
+KEEP=("device/phh/","device/generic/arm","device/generic/common","device/lineage/","vendor/lineage","frameworks/base","build/","system/core","hardware/interfaces","hardware/libhardware","hardware/lineage/","hardware/ril")
 CORE={"device/phh/treble","vendor/lineage","frameworks/base","build/make","system/core"}
 kept=[]; removed=[]
 for path,name in projects:
     if path in CORE or any(path.startswith(k) for k in KEEP): kept.append((path,name))
-    elif any(path.startswith(d) or d in path for d in DENY): removed.append((path,name))
+    elif any(path.startswith(d) for d in DENY): removed.append((path,name))
     else: kept.append((path,name))
 kept_names={n for _,n in kept}; kept_paths={p for p,_ in kept}; by_name={}
 for path,name in removed:

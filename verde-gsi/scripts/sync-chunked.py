@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# Chunked minimal sync v1.1.0: small batches, huge projects solo,
+# Chunked minimal sync v1.2.0: huge units FIRST (fail fast on disk),
+# small batches, huge projects solo,
 # object-store prune after every unit, free-disk before/after each unit.
 import os, pathlib, shutil, subprocess, sys
 rom=pathlib.Path(sys.argv[1]); kept=[tuple((l.split("\t")+[""])[:2]) for l in pathlib.Path(sys.argv[2]).read_text().splitlines() if l.strip()]
@@ -32,6 +33,7 @@ for p in kept:
         buf.append(p)
         if len(buf)>=batch: units.append(buf); buf=[]
 if buf: units.append(buf)
+units.sort(key=lambda u: 0 if len(u)==1 and any(u[0][0]==h or u[0][0].startswith(h+'/') for h in HUGE) else 1)
 done=[]
 for idx,projects in enumerate(units,1):
     if free_gb()<25:

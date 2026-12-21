@@ -2,7 +2,7 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 phase_trap compile
-cd "$ROM"; disk_guard compile-start 18
+cd "$ROM"; disk_guard compile-start "${COMPILE_MIN_GB:-30}"
 if command -v ccache >/dev/null; then export USE_CCACHE=1 CCACHE_DIR="$HOME/.ccache" CCACHE_MAXSIZE=2G; else echo "ccache absent, building without"; fi
 # shellcheck disable=SC1091
 source build/envsetup.sh
