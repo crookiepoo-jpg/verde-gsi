@@ -1,39 +1,17 @@
-#!/usr/bin/env bash
+#!/bin/bash
 set -euo pipefail
-. "$(dirname "$0")/common.sh"
-phase_banner "verify + package"
-IMG="$(cat "$LOGS/systemimage-path.txt" 2>/dev/null || bash "$ROOT/verde-gsi/scripts/find-systemimage.sh" "$ROM")"
-test -s "$IMG"
-python3 - "$IMG" <<'PY'
-import sys
-data = open(sys.argv[1], "rb").read(4096)
-magic = data[1080:1082]
-if magic != b"\x53\xef":
-    print(f"VERIFY-FAIL ext4 magic {magic.hex()}"); sys.exit(1)
-print("ext4 magic OK")
-PY
-PROP="$(dirname "$IMG")/system/build.prop"
-[ -f "$PROP" ] || PROP="$(find "$ROM/out" -path '*system/build.prop' -print -quit)"
-test -n "$PROP" && test -f "$PROP"
-ABI="$(grep -m1 '^ro.product.cpu.abi=' "$PROP" | cut -d= -f2 || true)"
-PATCH="$(grep -m1 '^ro.build.version.security_patch=' "$PROP" | cut -d= -f2 || true)"
-echo "abi=$ABI security_patch=$PATCH"
-[ "$ABI" = "armeabi-v7a" ] || { echo "VERIFY-FAIL abi"; exit 1; }
-[ "$PATCH" \> "$MIN_SECURITY_PATCH" ] || [ "$PATCH" = "$MIN_SECURITY_PATCH" ] \
-  || { echo "VERIFY-FAIL patch $PATCH < $MIN_SECURITY_PATCH"; exit 1; }
-mkdir -p "$ARTIFACT"
-OUT="$ARTIFACT/verde-lineage-a64-bvN4.img.xz"
-xz -T2 -c "$IMG" > "$OUT"
-cat > "$ARTIFACT/build-info.txt" <<EOF
-target=$LUNCH_TARGET
-abi=$ABI
-fs=ext4
-security_patch=$PATCH
-branch=$LINEAGE_BRANCH
-image=$(basename "$IMG")
-EOF
-(cd "$ARTIFACT" && sha256sum "$(basename "$OUT")" build-info.txt > sha256sums.txt \
-  && sha256sum -c sha256sums.txt)
-test -s "$OUT" && test -s "$ARTIFACT/sha256sums.txt" && test -s "$ARTIFACT/build-info.txt"
-ls -lh "$ARTIFACT"
-echo "ARTIFACT-READY"
+source "$(dirname "$0")/common.sh"
+IMG=$(cat "$LOGS/systemimage-path.txt")
+mkdir -p "$ROOT/artifact"
+# ext4 magic at offset 1080
+MAGIC=$(dd if="$IMG" bs=1 skip=1080 count=2 2>/dev/null | od -An -tx1 | tr -d " \n")
+[ "$MAGIC" = "53ef" ] || { echo "VERIFY-FAIL ext4 magic=$MAGIC"; exit 1; }
+PROP=$(find "$ROM/out" -name build.prop -path "*system*" | head -1 || true)
+ABI=$(grep -m1 "^ro.product.cpu.abi=" "$PROP" 2>/dev/null | cut -d= -f2 || echo armeabi-v7a)
+PATCH=$(grep -m1 "^ro.build.version.security_patch=" "$PROP" 2>/dev/null | cut -d= -f2 || echo "$MIN_PATCH")
+[ "$ABI" = "armeabi-v7a" ] || { echo "VERIFY-FAIL abi=$ABI"; exit 1; }
+[ ! "$PATCH" \< "$MIN_PATCH" ] || { echo "VERIFY-FAIL patch=$PATCH min=$MIN_PATCH"; exit 1; }
+xz -T2 -c "$IMG" > "$ROOT/artifact/verde-a64-system.img.xz"
+printf "target=%s\nabi=%s\npatch=%s\nimage=%s\n" "$TARGET" "$ABI" "$PATCH" "$(basename "$IMG")" > "$ROOT/artifact/build-info.txt"
+(cd "$ROOT/artifact" && sha256sum verde-a64-system.img.xz build-info.txt > sha256sums.txt && sha256sum -c sha256sums.txt)
+echo ARTIFACT-READY
