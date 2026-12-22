@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Chunked minimal sync v1.2.8: huge units FIRST (fail fast on disk),
+# Chunked minimal sync v1.2.5: huge units FIRST (fail fast on disk),
 # small batches, huge projects solo,
 # object-store prune after every unit, free-disk before/after each unit.
 import os, pathlib, shutil, subprocess, sys, time
