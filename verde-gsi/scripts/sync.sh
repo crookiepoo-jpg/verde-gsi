@@ -6,11 +6,7 @@ export PATH="$HOME/bin:$PATH"
 echo "== phase: sync $LINEAGE_BRANCH minimal+chunked jobs=$SYNC_JOBS batch=$SYNC_BATCH timeout=170m =="
 disk_guard sync-start 55
 git config --global user.email "gsi@localhost"; git config --global user.name "verde-gsi"
-# run18: lowSpeedLimit 1000/120 aborted huge clang promisor fetch (curl 28
-# too-slow) at free120G. Never abort slow-but-alive fetches; HTTP/1.1 avoids
-# HTTP/2 stall on giant packfiles; chunked retries handle true transients.
-git config --global http.lowSpeedLimit 0; git config --global http.lowSpeedTime 0
-git config --global http.version HTTP/1.1; git config --global http.postBuffer 524288000
+git config --global http.lowSpeedLimit 1000; git config --global http.lowSpeedTime 120
 ensure_patch_src
 mkdir -p "$ROM"; cd "$ROM"
 # Stale manual pre-clone where repo sync owns the path breaks checkout.

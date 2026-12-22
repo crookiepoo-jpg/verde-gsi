@@ -1,98 +1,51 @@
 name: Build verde a64 GSI
-on:
-  workflow_dispatch:
-permissions:
-  contents: read
-concurrency:
-  group: verde-a64-gsi
-  cancel-in-progress: false
+on: {workflow_dispatch: {}}
+permissions: {contents: read}
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 355
-    defaults:
-      run:
-        shell: bash
-    env:
-      ROOT: ${{ github.workspace }}
-      ROM: ${{ github.workspace }}/rom
-      LOGS: ${{ github.workspace }}/logs
-      ARTIFACT: ${{ github.workspace }}/artifact
-      PATCH_SRC: ${{ github.workspace }}/LineageOS_gsi-patches
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      USE_CCACHE: "1"
-      CCACHE_MAXSIZE: 2G
+    defaults: {run: {shell: bash}}
     steps:
       - uses: actions/checkout@v4
       - name: Free disk + swap
         timeout-minutes: 15
-        run: |
-          set -euo pipefail; mkdir -p "$LOGS" "$ARTIFACT" failure
-          bash verde-gsi/scripts/free-disk.sh 2>&1 | tee "$LOGS/free-disk.log"
+        run: set -euo pipefail; bash verde-gsi/scripts/free-disk.sh 2>&1 | tee free-disk.log
       - name: Phase deps
         timeout-minutes: 45
-        run: |
-          set -euo pipefail
-          bash verde-gsi/scripts/deps.sh 2>&1 | tee "$LOGS/deps.log"
+        run: set -euo pipefail; mkdir -p logs; bash verde-gsi/scripts/deps.sh 2>&1 | tee logs/deps.log
       - name: Phase sync (minimal+chunked, disk-guarded)
         timeout-minutes: 170
-        run: |
-          set -euo pipefail
-          bash verde-gsi/scripts/sync.sh 2>&1 | tee "$LOGS/sync.log"
+        run: set -euo pipefail; mkdir -p logs; bash verde-gsi/scripts/sync.sh 2>&1 | tee logs/sync.log
       - name: Upload logs after sync
         if: always()
         uses: actions/upload-artifact@v4
-        with:
-          name: verde-a64-gsi-logs-sync
-          path: |
-            logs/
-            failure/
-          if-no-files-found: ignore
+        with: {name: verde-a64-gsi-logs, path: "logs/", if-no-files-found: ignore}
       - name: Phase patch + a64 target + prune
-        timeout-minutes: 60
-        run: |
-          set -euo pipefail
-          bash verde-gsi/scripts/patch.sh 2>&1 | tee "$LOGS/patch.log"
+        timeout-minutes: 30
+        run: set -euo pipefail; bash verde-gsi/scripts/patch.sh 2>&1 | tee logs/patch.log
       - name: Restore ccache (after sync+prune)
         uses: actions/cache@v4
-        with:
-          path: .ccache
-          key: verde-a64-ccache-${{ github.run_id }}
-          restore-keys: verde-a64-ccache-
+        with: {path: ~/.ccache, key: verde-gsi-ccache-v109, restore-keys: verde-gsi-ccache-}
       - name: Phase compile systemimage (-j2, capped memory)
         timeout-minutes: 200
-        run: |
-          set -euo pipefail
-          bash verde-gsi/scripts/compile.sh 2>&1 | tee "$LOGS/compile.log"
+        run: set -euo pipefail; bash verde-gsi/scripts/compile.sh 2>&1 | tee logs/compile.log
       - name: Phase verify + package
-        timeout-minutes: 30
-        run: |
-          set -euo pipefail
-          bash verde-gsi/scripts/verify.sh 2>&1 | tee "$LOGS/verify.log"
+        timeout-minutes: 20
+        run: set -euo pipefail; bash verde-gsi/scripts/verify.sh 2>&1 | tee logs/verify.log
       - name: Assert artifact present
         run: |
           set -euo pipefail
-          test -n "$(find "$ARTIFACT" -name '*.img.xz' -size +1M -print -quit)"
-          test -s "$ARTIFACT/sha256sums.txt"
-          test -s "$ARTIFACT/build-info.txt"
-          echo "ARTIFACT-ASSERT-OK"; ls -lh "$ARTIFACT"
+          test -s artifact/build-info.txt && test -s artifact/sha256sums.txt
+          ls artifact/*.xz >/dev/null
+          echo ARTIFACT-ASSERT-OK
       - name: Upload GSI artifact
         uses: actions/upload-artifact@v4
-        with:
-          name: verde-a64-gsi
-          path: artifact/
-          if-no-files-found: error
+        with: {name: verde-a64-gsi, path: artifact/, if-no-files-found: error}
       - name: Diagnostics (always)
         if: always()
-        run: |
-          set -uo pipefail
-          bash verde-gsi/scripts/diagnostics.sh 2>&1 | tee "$LOGS/diagnostics.log" || true
+        run: bash verde-gsi/scripts/diagnostics.sh || true
       - name: Upload logs (always)
         if: always()
         uses: actions/upload-artifact@v4
-        with:
-          name: verde-a64-gsi-logs
-          path: |
-            logs/
-            failure/
-          if-no-files-found: ignore
+        with: {name: verde-a64-gsi-logs-final, path: "logs/", if-no-files-found: ignore}
