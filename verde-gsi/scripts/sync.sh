@@ -16,15 +16,9 @@ mkdir -p "$ROM"; cd "$ROM"
 # Stale manual pre-clone where repo sync owns the path breaks checkout.
 if [ -d LineageOS_gsi/.git ]; then rm -rf LineageOS_gsi; fi
 if [ ! -d .repo ]; then
- repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH" --depth=1 --partial-clone --clone-filter=blob:none --no-clone-bundle -g default,darwin,windows,mips,notdefault,platform-darwin,platform-windows,platform-linux
+ repo init -u https://github.com/LineageOS/android.git -b "$LINEAGE_BRANCH" --depth=1 --partial-clone --clone-filter=blob:none --no-clone-bundle -g default,-darwin,-mips,-notdefault
 fi
 mkdir -p .repo/local_manifests
-# run21/22: init disabled darwin/notdefault groups, then explicit sync of a
-# kept linux host project sharing a repo name with its darwin twin died
-# 'project group must be enabled for prebuilts/clang/host/darwin-x86' unit9/133.
-# Enable all groups at init; minimal-manifest removes disabled-host projects
-# and sync-chunked only ever explicit-syncs the kept list, so nothing extra
-# is fetched. Group enablement only removes the repo group gate.
 # run20: treble manifest URL was main/lineage-23.2.xml + main/default.xml
 # (both 404, swallowed by ||true) so device/phh/treble never synced and
 # lunch died "no product spec for lineage_a64_bvN4". Real file is

@@ -32,20 +32,16 @@ for path,name,groups in projects:
     elif path in CORE or any(path.startswith(k) for k in KEEP): kept.append((path,name))
     elif any(path.startswith(d) for d in DENY): removed.append((path,name))
     else: kept.append((path,name))
-kept_names={n for _,n in kept}; kept_paths={p for p,_ in kept}; by_name={}; mixed=[]
+kept_names={n for _,n in kept}; kept_paths={p for p,_ in kept}; by_name={}
 for path,name in removed:
-    if path in kept_paths: continue
-    if name in kept_names: mixed.append((path,name)); continue  # shared-name twin (rust/jdk/clang host): path-scoped remove below
+    if name in kept_names or path in kept_paths: continue  # SKIP-MIXED: removing by name would kill kept path
     by_name.setdefault(name,[]).append(path)
 out=rom/".repo/local_manifests/zz-verde-minimal.xml"; out.parent.mkdir(parents=True,exist_ok=True)
 lines=['<?xml version="1.0" encoding="UTF-8"?>','<manifest>']
 for name,paths in sorted(by_name.items()):
     lines.append(f'  <!-- {",".join(paths)} -->')
     lines.append(f'  <remove-project name="{name}" optional="true"/>')
-for path,name in sorted(mixed):
-    lines.append(f'  <!-- mixed-twin {path} -->')
-    lines.append(f'  <remove-project name="{name}" path="{path}" optional="true"/>')
 lines.append('</manifest>'); out.write_text("\n".join(lines)+"\n")
 kept_file.write_text("\n".join(p+"\t"+n for p,n in kept)+"\n")
-report.write_text(f"minimal-manifest total={len(projects)} kept={len(kept)} removed={len(removed)} remove_names={len(by_name)} mixed_twins={len(mixed)}\n"+"\n".join(f"REMOVE {p} ({n})" for p,n in removed)+"\n")
+report.write_text(f"minimal-manifest total={len(projects)} kept={len(kept)} removed={len(removed)} remove_names={len(by_name)}\n"+"\n".join(f"REMOVE {p} ({n})" for p,n in removed)+"\n")
 print(report.read_text().splitlines()[0])
